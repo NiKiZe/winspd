@@ -19,14 +19,13 @@
  * associated repository.
  */
 
-using System;
 using System.Diagnostics;
-using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.AccessControl;
 
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("Windows")]
 namespace Spd.Interop
 {
 
@@ -51,7 +50,7 @@ namespace Spd.Interop
         internal UInt32 MaxTransferLength;
         internal unsafe fixed UInt64 Reserved[8];
 
-        internal unsafe System.Guid GetGuid()
+        internal unsafe Guid GetGuid()
         {
             fixed (Byte *P = Guid)
             {
@@ -68,25 +67,25 @@ namespace Spd.Interop
                 Marshal.Copy(Bytes, 0, (IntPtr)P, 16);
             }
         }
-        internal unsafe String GetProductId()
+        internal unsafe string? GetProductId()
         {
-            fixed (Byte *P = ProductId)
+            fixed (byte *P = ProductId)
                 return Marshal.PtrToStringAnsi((IntPtr)P);
         }
-        internal unsafe void SetProductId(String Value)
+        internal unsafe void SetProductId(string? value)
         {
-            fixed (Byte *P = ProductId)
+            fixed (byte *p = ProductId)
             {
-                int Size = null != Value ? Value.Length : 0;
-                if (Size > ProductIdSize)
-                    Size = ProductIdSize;
-                for (int I = 0; Size > I; I++)
-                    P[I] = (Byte)Value[I];
-                for (int I = Size; ProductIdSize > I; I++)
-                    P[I] = 0;
+                int size = value is null ? 0 : value.Length;
+                if (size > ProductIdSize)
+                    size = ProductIdSize;
+                for (int i = 0; size > i; i++)
+                    p[i] = (byte)value![i];
+                for (int i = size; ProductIdSize > i; i++)
+                    p[i] = 0;
             }
         }
-        internal unsafe String GetProductRevisionLevel()
+        internal unsafe string? GetProductRevisionLevel()
         {
             fixed (Byte *P = ProductRevisionLevel)
                 return Marshal.PtrToStringAnsi((IntPtr)P);
@@ -99,7 +98,7 @@ namespace Spd.Interop
                 if (Size > ProductRevisionLevelSize)
                     Size = ProductRevisionLevelSize;
                 for (int I = 0; Size > I; I++)
-                    P[I] = (Byte)Value[I];
+                    P[I] = (Byte)Value![I];
                 for (int I = Size; ProductRevisionLevelSize > I; I++)
                     P[I] = 0;
             }
@@ -194,7 +193,7 @@ namespace Spd.Interop
     }
 
     [SuppressUnmanagedCodeSecurity]
-    internal static class Api
+    internal static partial class Api
     {
         internal struct Proto
         {
@@ -269,22 +268,22 @@ namespace Spd.Interop
             internal delegate void BufferFree(IntPtr Pointer);
         }
 
-        internal static Proto.SpdStorageUnitCreate SpdStorageUnitCreate;
-        internal static Proto.SpdStorageUnitDelete SpdStorageUnitDelete;
-        internal static Proto.SpdStorageUnitStartDispatcher SpdStorageUnitStartDispatcher;
-        internal static Proto.SpdStorageUnitShutdown SpdStorageUnitShutdown;
-        internal static Proto.SpdStorageUnitWaitDispatcher SpdStorageUnitWaitDispatcher;
-        internal static Proto.SpdStorageUnitSetBufferAllocatorF SpdStorageUnitSetBufferAllocator;
-        internal static Proto.SpdStorageUnitSetDebugLogF SpdStorageUnitSetDebugLog;
-        internal static Proto.SpdDefinePartitionTable _SpdDefinePartitionTable;
-        internal static Proto.SpdPrintLog SpdPrintLog;
-        internal static Proto.SpdEventLog SpdEventLog;
-        internal static Proto.SpdServiceLog SpdServiceLog;
-        internal static Proto.SpdDebugLog SpdDebugLog;
-        internal static Proto.SpdDebugLogSetHandle SpdDebugLogSetHandle;
-        internal static Proto.SpdVersion SpdVersion;
+        internal static readonly Proto.SpdStorageUnitCreate SpdStorageUnitCreate;
+        internal static readonly Proto.SpdStorageUnitDelete SpdStorageUnitDelete;
+        internal static readonly Proto.SpdStorageUnitStartDispatcher SpdStorageUnitStartDispatcher;
+        internal static readonly Proto.SpdStorageUnitShutdown SpdStorageUnitShutdown;
+        internal static readonly Proto.SpdStorageUnitWaitDispatcher SpdStorageUnitWaitDispatcher;
+        internal static readonly Proto.SpdStorageUnitSetBufferAllocatorF SpdStorageUnitSetBufferAllocator;
+        internal static readonly Proto.SpdStorageUnitSetDebugLogF SpdStorageUnitSetDebugLog;
+        internal static readonly Proto.SpdDefinePartitionTable _SpdDefinePartitionTable;
+        internal static readonly Proto.SpdPrintLog SpdPrintLog;
+        internal static readonly Proto.SpdEventLog SpdEventLog;
+        internal static readonly Proto.SpdServiceLog SpdServiceLog;
+        internal static readonly Proto.SpdDebugLog SpdDebugLog;
+        internal static readonly Proto.SpdDebugLogSetHandle SpdDebugLogSetHandle;
+        internal static readonly Proto.SpdVersion SpdVersion;
 
-        internal unsafe static Object GetUserContext(
+        internal unsafe static object? GetUserContext(
             IntPtr NativePtr)
         {
             IntPtr UserContext = *(IntPtr *)((Byte *)NativePtr + sizeof(IntPtr));
@@ -355,8 +354,7 @@ namespace Spd.Interop
 
         internal static Version GetVersion()
         {
-            UInt32 Version = 0;
-            SpdVersion(out Version);
+            SpdVersion(out var Version);
             return new System.Version((Int32)Version >> 16, (Int32)Version & 0xFFFF);
         }
 
@@ -378,8 +376,20 @@ namespace Spd.Interop
             return (T)(object)Marshal.GetDelegateForFunctionPointer(
                 GetEntryPointPtr(Module, typeof(T).Name), typeof(T));
         }
-        private static void LoadProto(IntPtr Module)
+        private static void CheckVersion()
         {
+            var Info = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location);
+            var version = GetVersion();
+            if (Info.FileMajorPart != version.Major || Info.FileMinorPart > version.Minor)
+                throw new TypeLoadException($"incorrect dll version (need {Info.FileMajorPart}.{Info.FileMinorPart}, have {version})");
+        }
+        static Api()
+        {
+#if false //DEBUG
+            if (Debugger.IsAttached)
+                Debugger.Break();
+#endif
+            var Module = LoadDll();
             SpdStorageUnitCreate = GetEntryPoint<Proto.SpdStorageUnitCreate>(Module);
             SpdStorageUnitDelete = GetEntryPoint<Proto.SpdStorageUnitDelete>(Module);
             SpdStorageUnitShutdown = GetEntryPoint<Proto.SpdStorageUnitShutdown>(Module);
@@ -394,39 +404,24 @@ namespace Spd.Interop
             SpdDebugLog = GetEntryPoint<Proto.SpdDebugLog>(Module);
             SpdDebugLogSetHandle = GetEntryPoint<Proto.SpdDebugLogSetHandle>(Module);
             SpdVersion = GetEntryPoint<Proto.SpdVersion>(Module);
-        }
-        private static void CheckVersion()
-        {
-            FileVersionInfo Info;
-            UInt32 Version = 0, VersionMajor, VersionMinor;
-            Info = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location);
-            SpdVersion(out Version); VersionMajor = Version >> 16; VersionMinor = Version & 0xFFFF;
-            if (Info.FileMajorPart != VersionMajor || Info.FileMinorPart > VersionMinor)
-                throw new TypeLoadException(String.Format(
-                    "incorrect dll version (need {0}.{1}, have {2}.{3})",
-                    Info.FileMajorPart, Info.FileMinorPart, VersionMajor, VersionMinor));
-        }
-        static Api()
-        {
-#if false //DEBUG
-            if (Debugger.IsAttached)
-                Debugger.Break();
-#endif
-            LoadProto(LoadDll());
             CheckVersion();
         }
 
-        [DllImport("kernel32.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
-        private static extern IntPtr LoadLibraryW(
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+        private static partial IntPtr LoadLibraryW(
             [MarshalAs(UnmanagedType.LPWStr)] String DllName);
-        [DllImport("kernel32.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
-        private static extern IntPtr GetProcAddress(
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+        private static partial IntPtr GetProcAddress(
             IntPtr hModule,
             [MarshalAs(UnmanagedType.LPStr)] String lpProcName);
-        [DllImport("kernel32.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
-        private static extern IntPtr GetStdHandle(UInt32 nStdHandle);
-        [DllImport("kernel32.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
-        private static extern IntPtr CreateFileW(
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+        private static partial IntPtr GetStdHandle(UInt32 nStdHandle);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+        private static partial IntPtr CreateFileW(
             [MarshalAs(UnmanagedType.LPWStr)] String lpFileName,
             UInt32 dwDesiredAccess,
             UInt32 dwShareMode,

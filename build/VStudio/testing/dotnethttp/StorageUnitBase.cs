@@ -19,8 +19,6 @@
  * associated repository.
  */
 
-using System;
-
 using Spd.Interop;
 
 namespace Spd

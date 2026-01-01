@@ -20,9 +20,7 @@
  * associated repository.
  */
 
-using System;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 using Spd.Interop;
 
@@ -32,23 +30,17 @@ namespace Spd
     /// <summary>
     /// Provides a means to host a storage unit.
     /// </summary>
-    public class StorageUnitHost : IDisposable
+    /// <remarks>
+    /// Creates an instance of the StorageUnitHost class.
+    /// </remarks>
+    /// <param name="StorageUnit">The storage unit to host.</param>
+    public class StorageUnitHost(StorageUnitBase StorageUnit) : IDisposable
     {
         /* const */
         public const UInt32 EVENTLOG_ERROR_TYPE = 0x0001;
         public const UInt32 EVENTLOG_WARNING_TYPE = 0x0002;
         public const UInt32 EVENTLOG_INFORMATION_TYPE = 0x0004;
 
-        /* ctor/dtor */
-        /// <summary>
-        /// Creates an instance of the StorageUnitHost class.
-        /// </summary>
-        /// <param name="StorageUnit">The storage unit to host.</param>
-        public StorageUnitHost(StorageUnitBase StorageUnit)
-        {
-            _StorageUnit = StorageUnit;
-            _ShutdownLock = new ReaderWriterLockSlim();
-        }
         ~StorageUnitHost()
         {
             Dispose(false);
@@ -60,7 +52,7 @@ namespace Spd
         {
             lock (this)
                 Dispose(true);
-            GC.SuppressFinalize(true);
+            GC.SuppressFinalize(this);
         }
         protected virtual void Dispose(bool disposing)
         {
@@ -416,14 +408,14 @@ namespace Spd
             _BufferFree = BufferFree;
         }
 
-        private static StorageUnitInterface _StorageUnitInterface;
-        private static IntPtr _StorageUnitInterfacePtr;
-        private static Api.Proto.BufferAlloc _BufferAlloc;
-        private static Api.Proto.BufferFree _BufferFree;
+        private static readonly StorageUnitInterface _StorageUnitInterface;
+        private static readonly IntPtr _StorageUnitInterfacePtr;
+        private static readonly Api.Proto.BufferAlloc _BufferAlloc;
+        private static readonly Api.Proto.BufferFree _BufferFree;
         private StorageUnitParams _StorageUnitParams;
-        private StorageUnitBase _StorageUnit;
+        private readonly StorageUnitBase _StorageUnit = StorageUnit;
         private IntPtr _StorageUnitPtr;
-        private ReaderWriterLockSlim _ShutdownLock;
+        private readonly ReaderWriterLockSlim _ShutdownLock = new();
     }
 
 }
