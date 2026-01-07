@@ -20,9 +20,9 @@
  * associated repository.
  */
 
-using System.Runtime.InteropServices;
-
+using RawdiskHttp;
 using Spd.Interop;
+using System.Runtime.InteropServices;
 
 namespace Spd
 {
@@ -34,7 +34,7 @@ namespace Spd
     /// Creates an instance of the StorageUnitHost class.
     /// </remarks>
     /// <param name="StorageUnit">The storage unit to host.</param>
-    public class StorageUnitHost(StorageUnitBase StorageUnit) : IDisposable
+    internal class StorageUnitHost(RawDisk StorageUnit) : IDisposable
     {
         /* const */
         public const UInt32 EVENTLOG_ERROR_TYPE = 0x0001;
@@ -180,6 +180,8 @@ namespace Spd
             set { _StorageUnitParams.DeviceType = value; }
         }
 
+        public static readonly TempDirectory TempDirectory = TempDirectory.Create();
+
         /* control */
         /// <summary>
         /// Start a storage unit.
@@ -260,6 +262,7 @@ namespace Spd
             {
                 _ShutdownLock.ExitReadLock();
             }
+            TempDirectory.Dispose();
         }
         /// <summary>
         /// Waits for the storage unit to stop.
@@ -276,7 +279,7 @@ namespace Spd
         /// Gets the hosted storage unit.
         /// </summary>
         /// <returns>The hosted storage unit.</returns>
-        public StorageUnitBase StorageUnit()
+        public RawDisk StorageUnit()
         {
             return _StorageUnit;
         }
@@ -313,7 +316,7 @@ namespace Spd
             IntPtr Buffer, UInt64 BlockAddress, UInt32 BlockCount, Boolean Flush,
             ref StorageUnitStatus Status)
         {
-            StorageUnitBase StorageUnit = (StorageUnitBase)Api.GetUserContext(StorageUnitPtr);
+            var StorageUnit = (RawDisk)Api.GetUserContext(StorageUnitPtr);
             try
             {
                 StorageUnit.Read(_ThreadBuffer, BlockAddress, BlockCount, Flush, ref Status);
@@ -331,7 +334,7 @@ namespace Spd
             IntPtr Buffer, UInt64 BlockAddress, UInt32 BlockCount, Boolean Flush,
             ref StorageUnitStatus Status)
         {
-            StorageUnitBase StorageUnit = (StorageUnitBase)Api.GetUserContext(StorageUnitPtr);
+            var StorageUnit = (RawDisk)Api.GetUserContext(StorageUnitPtr);
             try
             {
                 StorageUnit.Write(_ThreadBuffer, BlockAddress, BlockCount, Flush, ref Status);
@@ -349,7 +352,7 @@ namespace Spd
             UInt64 BlockAddress, UInt32 BlockCount,
             ref StorageUnitStatus Status)
         {
-            StorageUnitBase StorageUnit = (StorageUnitBase)Api.GetUserContext(StorageUnitPtr);
+            var StorageUnit = (RawDisk)Api.GetUserContext(StorageUnitPtr);
             try
             {
                 StorageUnit.Flush(BlockAddress, BlockCount, ref Status);
@@ -367,7 +370,7 @@ namespace Spd
             IntPtr Descriptors, UInt32 Count,
             ref StorageUnitStatus Status)
         {
-            StorageUnitBase StorageUnit = (StorageUnitBase)Api.GetUserContext(StorageUnitPtr);
+            var StorageUnit = (RawDisk)Api.GetUserContext(StorageUnitPtr);
             UnmapDescriptor[] DescriptorArray = Api.MakeUnmapDescriptorArray(Descriptors, Count);
             try
             {
@@ -384,7 +387,7 @@ namespace Spd
         [ThreadStatic] private static GCHandle _ThreadGCHandle;
         private static IntPtr BufferAlloc(IntPtr Size)
         {
-            _ThreadBuffer = new Byte[(int)Size];
+            _ThreadBuffer = new Byte[checked ((int)Size)];
             _ThreadGCHandle = GCHandle.Alloc(_ThreadBuffer, GCHandleType.Pinned);
             return _ThreadGCHandle.AddrOfPinnedObject();
         }
@@ -413,7 +416,7 @@ namespace Spd
         private static readonly Api.Proto.BufferAlloc _BufferAlloc;
         private static readonly Api.Proto.BufferFree _BufferFree;
         private StorageUnitParams _StorageUnitParams;
-        private readonly StorageUnitBase _StorageUnit = StorageUnit;
+        private readonly RawDisk _StorageUnit = StorageUnit;
         private IntPtr _StorageUnitPtr;
         private readonly ReaderWriterLockSlim _ShutdownLock = new();
     }
