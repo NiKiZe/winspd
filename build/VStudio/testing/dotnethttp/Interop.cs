@@ -19,8 +19,8 @@
  * associated repository.
  */
 
+using RawdiskHttp;
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.AccessControl;
@@ -361,8 +361,8 @@ namespace Spd.Interop
         /* initialization */
         private static IntPtr LoadDll()
         {
-            String DllName = 8 == IntPtr.Size ? "winspd-x64.dll" : "winspd-x86.dll";
-            return LoadLibraryW(DllName);
+            string dllName = 8 == IntPtr.Size ? "winspd-x64.dll" : "winspd-x86.dll";
+            return LoadLibraryW(Path.Combine(StorageUnitHost.TempDirectory.DirectoryInfo.FullName, dllName));
         }
         private static IntPtr GetEntryPointPtr(IntPtr Module, String Name)
         {
@@ -372,23 +372,15 @@ namespace Spd.Interop
             return Proc;
         }
         private static T GetEntryPoint<T>(IntPtr Module)
-        {
-            return (T)(object)Marshal.GetDelegateForFunctionPointer(
-                GetEntryPointPtr(Module, typeof(T).Name), typeof(T));
-        }
-        private static void CheckVersion()
-        {
-            var Info = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location);
-            var version = GetVersion();
-            if (Info.FileMajorPart != version.Major || Info.FileMinorPart > version.Minor)
-                throw new TypeLoadException($"incorrect dll version (need {Info.FileMajorPart}.{Info.FileMinorPart}, have {version})");
-        }
+            => Marshal.GetDelegateForFunctionPointer<T>(
+                GetEntryPointPtr(Module, typeof(T).Name));
         static Api()
         {
 #if false //DEBUG
             if (Debugger.IsAttached)
                 Debugger.Break();
 #endif
+            StorageUnitHost.TempDirectory.ExportResouceFilesToDirectory(".resources.");
             var Module = LoadDll();
             SpdStorageUnitCreate = GetEntryPoint<Proto.SpdStorageUnitCreate>(Module);
             SpdStorageUnitDelete = GetEntryPoint<Proto.SpdStorageUnitDelete>(Module);
@@ -404,7 +396,6 @@ namespace Spd.Interop
             SpdDebugLog = GetEntryPoint<Proto.SpdDebugLog>(Module);
             SpdDebugLogSetHandle = GetEntryPoint<Proto.SpdDebugLogSetHandle>(Module);
             SpdVersion = GetEntryPoint<Proto.SpdVersion>(Module);
-            CheckVersion();
         }
 
         [LibraryImport("kernel32.dll", SetLastError = true)]
@@ -430,5 +421,4 @@ namespace Spd.Interop
             UInt32 dwFlagsAndAttributes,
             IntPtr hTemplateFile);
     }
-
 }
